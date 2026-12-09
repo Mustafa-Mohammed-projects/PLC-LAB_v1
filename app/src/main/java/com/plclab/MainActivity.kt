@@ -34,6 +34,7 @@ fun App() {
     var run by remember { mutableStateOf(false) }
     var factory by remember { mutableStateOf(false) }
     var st by remember { mutableStateOf(prefs.getString("s", "")!!) }
+    var tab by remember { mutableIntStateOf(0) }
     var version by remember { mutableIntStateOf(0) }
     var level by remember { mutableFloatStateOf(0f) }
     var move by remember { mutableFloatStateOf(0f) }
@@ -84,63 +85,7 @@ fun App() {
         }
     }
 
-    @Composable
-    fun Pick(label: String, live: Boolean, items: List<String>, onPick: (String) -> Unit) {
-        var open by remember { mutableStateOf(false) }
-        Box {
-            OutlinedButton({ open = true }, border = BorderStroke(2.dp, if (live) LIVE else Color.Gray)) { Text(label) }
-            DropdownMenu(open, { open = false }) {
-                items.forEach { DropdownMenuItem({ Text(it) }, { open = false; onPick(it) }) }
-            }
-        }
-    }
-
-    val ladder: @Composable (Modifier) -> Unit = { m ->
-        Column(m.verticalScroll(rememberScrollState())) {
-            program.forEachIndexed { i, r ->
-                fun put(n: Rung) = edit(program.toMutableList().also { it[i] = n })
-                Card(Modifier.fillMaxWidth().padding(4.dp)) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Column(Modifier.padding(6.dp).horizontalScroll(rememberScrollState())) {
-                            r.br.forEachIndexed { b, list ->
-                                fun branch(n: List<String>) = put(r.copy(br = r.br.toMutableList().also { it[b] = n }.filter { it.isNotEmpty() }))
-                                Row {
-                                    list.forEachIndexed { k, c ->
-                                        val a = c.removePrefix("!"); val nc = c.startsWith("!")
-                                        Pick((if (nc) "]/[ " else "] [ ") + a, plc[a] != nc, listOf("NO/NC", "✕") + ADDR) { s ->
-                                            val n = list.toMutableList()
-                                            when (s) {
-                                                "✕" -> n.removeAt(k)
-                                                "NO/NC" -> n[k] = if (nc) a else "!$a"
-                                                else -> n[k] = if (nc) "!$s" else s
-                                            }
-                                            branch(n)
-                                        }
-                                    }
-                                    TextButton({ branch(list + "I0") }) { Text("+") }
-                                }
-                            }
-                            Row {
-                                TextButton({ put(r.copy(br = r.br + listOf(listOf("I0")))) }) { Text(t("+ توازي", "+ Branch")) }
-                                Pick("( ${r.type} ${r.out} )", plc[r.out], listOf("OUT","SET","RST","TON","CTU","✕") + ADDR.drop(5)) { s ->
-                                    when (s) {
-                                        "✕" -> edit(program.filterIndexed { j, _ -> j != i })
-                                        in ADDR -> put(r.copy(out = s))
-                                        else -> put(r.copy(type = s, out = if (s == "TON") "T0" else if (s == "CTU") "C0" else r.out))
-                                    }
-                                }
-                                if (r.type == "TON" || r.type == "CTU") Pick("PV ${r.sec}", false, listOf("1","3","5","10","30")) { put(r.copy(sec = it.toInt())) }
-                            }
-                        }
-                    }
-                }
-            }
-            Row {
-                Button({ edit(program + Rung("OUT", "M1", listOf(listOf("I0")))) }) { Text(t("+ سطر", "+ Rung")) }
-                TextButton({ edit(load(DEMO)) }) { Text(t("المثال", "Demo")) }
-            }
-        }
-    }
+    val ladder: @Composable (Modifier) -> Unit = { m -> Ladder(program, plc, ar, { edit(it) }, m) }
 
     CompositionLocalProvider(LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Surface(Modifier.fillMaxSize()) {
@@ -162,7 +107,7 @@ fun App() {
                                 edit(load(ladderText.trim()))
                                 st = code.trim()
                                 prefs.edit().putString("f", layout.trim()).putString("s", st).apply()
-                                factory = layout.isNotBlank(); run = false; level = 0f; version++
+                                factory = layout.isNotBlank(); run = true; level = 0f; version++
                             }
                         })
                     TextButton({ ar = !ar; prefs.edit().putBoolean("ar", ar).apply() }) { Text(if (ar) "English" else "العربية") }
@@ -170,7 +115,12 @@ fun App() {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val view: @Composable (Modifier) -> Unit = { m -> if (factory) key(version) { Factory(plc, prefs, ar, m) } else scene(m) }
                     if (maxWidth > 600.dp) Row { view(Modifier.weight(1f).fillMaxHeight()); ladder(Modifier.weight(1f)) }
-                    else Column { view(Modifier.fillMaxWidth().weight(.8f)); ladder(Modifier.weight(1f)) }
+                    else Column {
+                        TabRow(tab) {
+                            listOf(t("المعمل", "Lab"), t("البرنامج", "Program")).forEachIndexed { i, n -> Tab(tab == i, { tab = i }, text = { Text(n) }) }
+                        }
+                        if (tab == 0) view(Modifier.fillMaxSize()) else ladder(Modifier.fillMaxSize())
+                    }
                 }
             }
         }

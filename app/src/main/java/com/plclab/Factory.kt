@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -48,6 +49,23 @@ fun Factory(plc: Plc, prefs: SharedPreferences, ar: Boolean, modifier: Modifier)
                 }
             }
             Box(Modifier.fillMaxSize().background(Color(0xFF111A24)).onSizeChanged { area = it }) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val used = parts.map { it.addr }.distinct().sorted()
+                    val top = size.height - 60.dp.toPx()
+                    drawRect(Color(0xFF3B4A5A), Offset(0f, top), Size(size.width, 60.dp.toPx()))
+                    val paint = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textSize = 14.sp.toPx(); textAlign = android.graphics.Paint.Align.CENTER }
+                    drawContext.canvas.nativeCanvas.drawText("PLC LAB CPU", size.width / 2, size.height - 8.dp.toPx(), paint)
+                    parts.forEach { p ->
+                        val k = used.indexOf(p.addr)
+                        val end = Offset(size.width * (k + .5f) / used.size, top + 14.dp.toPx())
+                        val start = Offset(p.x + 8.dp.toPx(), p.y + 30.dp.toPx())
+                        val mid = top - (k + 1) * 7.dp.toPx()
+                        val color = if (plc[p.addr]) LIVE else if (p.addr.startsWith("I")) Color(0xFF60A5FA) else Color(0xFFF59E0B)
+                        listOf(start, Offset(start.x, mid), Offset(end.x, mid), end).zipWithNext().forEach { (a, b) -> drawLine(color, a, b, 2.dp.toPx()) }
+                        drawCircle(color, 6.dp.toPx(), end)
+                        drawContext.canvas.nativeCanvas.drawText(p.addr, end.x, end.y + 22.dp.toPx(), paint)
+                    }
+                }
                 parts.forEach { p ->
                     key(p.id) {
                         var open by remember { mutableStateOf(false) }
@@ -59,7 +77,7 @@ fun Factory(plc: Plc, prefs: SharedPreferences, ar: Boolean, modifier: Modifier)
                                         val i = parts.indexOfFirst { it.id == p.id }
                                         if (i >= 0) parts[i] = parts[i].copy(
                                             x = (parts[i].x + d.x).coerceIn(0f, maxOf(0f, area.width - 80.dp.toPx())),
-                                            y = (parts[i].y + d.y).coerceIn(0f, maxOf(0f, area.height - 100.dp.toPx())))
+                                            y = (parts[i].y + d.y).coerceIn(0f, maxOf(0f, area.height - 170.dp.toPx())))
                                     }
                                 }
                         ) {
@@ -74,7 +92,7 @@ fun Factory(plc: Plc, prefs: SharedPreferences, ar: Boolean, modifier: Modifier)
                                         rotate(turn) { drawCircle(Color.Black, r * .5f); drawLine(LIVE, c, c + Offset(r * .5f, 0f), 6f) } }
                                     1 -> { drawCircle(body, r); rotate(turn) { repeat(3) { n -> rotate(n * 120f) {
                                         drawOval(Color(0xFF1D4ED8), Offset(c.x, c.y - r * .22f), Size(r * .9f, r * .44f)) } } } }
-                                    2 -> drawCircle(if (on) Color(0xFFFFD43B) else Color(0xFF555555), r)
+                                    2 -> drawCircle(if (on) when (p.addr) { "Q2" -> Color.Red; "Q0" -> Color.Green; else -> Color.Yellow } else Color(0xFF555555), r)
                                     3 -> { drawRect(Color(0xFF374151), Offset(0f, c.y), Size(size.width, r * .5f))
                                         val x = if (on) phase / 360f * size.width * .75f else 0f
                                         drawRect(Color(0xFFB7791F), Offset(x, c.y - r), Size(r, r)) }
