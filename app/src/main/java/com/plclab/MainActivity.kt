@@ -1,6 +1,5 @@
 package com.plclab
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,7 +14,7 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
 
-val ADDR = listOf("I0","I1","I2","I3","I4","M0","M1","Q0","Q1","Q2","Q3","T0","C0")
+val ADDR = listOf("I0","I1","I2","I3","I4","M0","M1","Q0","Q1","Q2","Q3","T0","C0","T1","T2")
 val LIVE = Color(0xFF2EE6A6)
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +33,8 @@ fun App() {
     var ar by remember { mutableStateOf(prefs.getBoolean("ar", true)) }
     var run by remember { mutableStateOf(false) }
     var factory by remember { mutableStateOf(false) }
+    var st by remember { mutableStateOf(prefs.getString("s", "")!!) }
+    var version by remember { mutableIntStateOf(0) }
     var level by remember { mutableFloatStateOf(0f) }
     var move by remember { mutableFloatStateOf(0f) }
     var spin by remember { mutableFloatStateOf(0f) }
@@ -48,6 +49,7 @@ fun App() {
                 plc.bits["I4"] = move in .45f..0.55f
             }
             plc.scan(program, 50)
+            runST(plc, st, 50)
             level = (level + (if (plc["Q0"]) .008f else 0f) - (if (plc["Q3"]) .01f else 0f)).coerceIn(0f, 1f)
             if (plc["Q2"]) move = (move + .01f) % 1f
             if (plc["Q1"]) spin = (spin + .3f) % 6.28f
@@ -150,14 +152,23 @@ fun App() {
                         FilterChip(plc[a], { plc.bits[a] = !plc[a] }, { Text("$a $n") })
                     }
                     TextButton({ run = false; plc.reset(); level = 0f; move = 0f }) { Text(t("تصفير", "Reset")) }
-                    TextButton({
-                        val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, program.joinToString("\n") { it.save() })
-                        ctx.startActivity(Intent.createChooser(i, "PLC LAB"))
-                    }) { Text(t("مشاركة", "Share")) }
+                    Tools(ar, st,
+                        bundle = { program.joinToString("\n") { it.save() } + "\n#F\n" + prefs.getString("f", "") + "\n#S\n" + st },
+                        onSt = { st = it; prefs.edit().putString("s", it).apply(); plc.reset() },
+                        onLoad = { text ->
+                            runCatching {
+                                val (ladderText, rest) = text.split("#F")
+                                val (layout, code) = rest.split("#S")
+                                edit(load(ladderText.trim()))
+                                st = code.trim()
+                                prefs.edit().putString("f", layout.trim()).putString("s", st).apply()
+                                factory = layout.isNotBlank(); run = false; level = 0f; version++
+                            }
+                        })
                     TextButton({ ar = !ar; prefs.edit().putBoolean("ar", ar).apply() }) { Text(if (ar) "English" else "العربية") }
                 }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val view: @Composable (Modifier) -> Unit = { m -> if (factory) Factory(plc, prefs, ar, m) else scene(m) }
+                    val view: @Composable (Modifier) -> Unit = { m -> if (factory) key(version) { Factory(plc, prefs, ar, m) } else scene(m) }
                     if (maxWidth > 600.dp) Row { view(Modifier.weight(1f).fillMaxHeight()); ladder(Modifier.weight(1f)) }
                     else Column { view(Modifier.fillMaxWidth().weight(.8f)); ladder(Modifier.weight(1f)) }
                 }

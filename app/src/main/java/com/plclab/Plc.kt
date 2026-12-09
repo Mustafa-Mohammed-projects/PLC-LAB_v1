@@ -31,6 +31,10 @@ class Plc {
 
     fun scan(program: List<Rung>, ms: Long) = program.forEachIndexed { i, r ->
         val on = r.br.any { b -> b.all { c -> if (c.startsWith("!")) !this[c.drop(1)] else this[c] } }
+        exec(i, r, on, ms)
+    }
+
+    fun exec(i: Int, r: Rung, on: Boolean, ms: Long) {
         when (r.type) {
             "OUT" -> bits[r.out] = on
             "SET" -> if (on) bits[r.out] = true
