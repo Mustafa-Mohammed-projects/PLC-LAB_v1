@@ -36,7 +36,7 @@ class Plc {
             "SET" -> if (on) bits[r.out] = true
             "RST" -> if (on) bits[r.out] = false
             "TON" -> {
-                time[i] = if (on) (time[i] ?: 0) + ms else 0
+                time[i] = if (on) (time[i] ?: 0L) + ms else 0L
                 bits[r.out] = on && time[i]!! >= r.sec * 1000
             }
             "CTU" -> {

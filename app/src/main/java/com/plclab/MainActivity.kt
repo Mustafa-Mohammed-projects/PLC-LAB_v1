@@ -33,6 +33,7 @@ fun App() {
     var program by remember { mutableStateOf(runCatching { load(prefs.getString("p", DEMO)!!) }.getOrElse { load(DEMO) }) }
     var ar by remember { mutableStateOf(prefs.getBoolean("ar", true)) }
     var run by remember { mutableStateOf(false) }
+    var factory by remember { mutableStateOf(false) }
     var level by remember { mutableFloatStateOf(0f) }
     var move by remember { mutableFloatStateOf(0f) }
     var spin by remember { mutableFloatStateOf(0f) }
@@ -41,9 +42,11 @@ fun App() {
 
     LaunchedEffect(run) {
         while (run) {
-            plc.bits["I2"] = level > .1f
-            plc.bits["I3"] = level > .9f
-            plc.bits["I4"] = move in .45f..0.55f
+            if (!factory) {
+                plc.bits["I2"] = level > .1f
+                plc.bits["I3"] = level > .9f
+                plc.bits["I4"] = move in .45f..0.55f
+            }
             plc.scan(program, 50)
             level = (level + (if (plc["Q0"]) .008f else 0f) - (if (plc["Q3"]) .01f else 0f)).coerceIn(0f, 1f)
             if (plc["Q2"]) move = (move + .01f) % 1f
@@ -142,6 +145,7 @@ fun App() {
             Column(Modifier.systemBarsPadding().padding(8.dp)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button({ run = !run }) { Text(if (run) t("إيقاف", "Stop") else t("تشغيل", "Run")) }
+                    OutlinedButton({ factory = !factory; run = false; plc.reset() }) { Text(if (factory) t("المثال المتحرك", "Demo scene") else t("صمّم مصنعك", "Design factory")) }
                     listOf("I0" to t("بدء", "Start"), "I1" to t("قطع", "Halt")).forEach { (a, n) ->
                         FilterChip(plc[a], { plc.bits[a] = !plc[a] }, { Text("$a $n") })
                     }
@@ -153,8 +157,9 @@ fun App() {
                     TextButton({ ar = !ar; prefs.edit().putBoolean("ar", ar).apply() }) { Text(if (ar) "English" else "العربية") }
                 }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    if (maxWidth > 600.dp) Row { scene(Modifier.weight(1f).fillMaxHeight()); ladder(Modifier.weight(1f)) }
-                    else Column { scene(Modifier.fillMaxWidth().weight(.8f)); ladder(Modifier.weight(1f)) }
+                    val view: @Composable (Modifier) -> Unit = { m -> if (factory) Factory(plc, prefs, ar, m) else scene(m) }
+                    if (maxWidth > 600.dp) Row { view(Modifier.weight(1f).fillMaxHeight()); ladder(Modifier.weight(1f)) }
+                    else Column { view(Modifier.fillMaxWidth().weight(.8f)); ladder(Modifier.weight(1f)) }
                 }
             }
         }
